@@ -63,7 +63,7 @@ You need MinGW-w64 (on Linux/WSL: `gcc-mingw-w64-x86-64`, or MSYS2 on Windows). 
 ./build.sh
 ```
 
-The output is `build/GroupLauncher.exe`. Everything is in `src/grouplauncher.c`; the icon and manifest (per-monitor DPI awareness, common controls v6) are in `res/`.
+The output is `build/GroupLauncher.exe`. GitHub builds it on every push (Actions tab, artifact `grouplauncher`); releases are made with the Release workflow, which takes the version from `res/app.manifest`. Everything is in `src/grouplauncher.c`; the icon and manifest (per-monitor DPI awareness, common controls v6) are in `res/`.
 
 ## License
 

@@ -1,0 +1,31 @@
+# Builds GroupLauncher.exe on every push and keeps it as a downloadable artifact.
+# It never publishes anything: no tokens or secrets are used.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Pinned instead of ubuntu-latest so the build environment only changes when we choose to.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install MinGW-w64
+        run: sudo apt-get update -q && sudo apt-get install -yq gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Keep the exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: grouplauncher
+          path: build/GroupLauncher.exe
