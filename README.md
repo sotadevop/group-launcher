@@ -1,14 +1,7 @@
 # GroupLauncher
 
-macOS-style app groups ("stacks") for the Windows 11 taskbar. Pin a group, click it, and a popup with all of its apps slides up above the taskbar.
-
-- **Lightweight:** one ~190 KB exe, written in C against the Win32 API. No runtime, no installer, no background process. The popup starts when you click a group and exits once you have picked an app.
-- **Groups are plain folders:** every group is a folder of shortcuts under `%USERPROFILE%\Groups`. Back them up or move them by copying that folder.
-- **Manager window:** create, rename and delete groups, add apps from a searchable list of everything installed (including Microsoft Store apps), remove apps, and choose an icon.
-- **Group icons:** a grid made from the group's app icons, a searchable Windows icon (Segoe Fluent Icons) on one of 10 tile colors, or any `.ico` / `.dll` / `.exe` icon.
-- **Pinning:** uses Windows' own "pin to taskbar" confirmation where the system allows it, and falls back to a one-step drag otherwise.
-- **Correct placement:** per-monitor DPI aware, and the popup stays inside the monitor's work area, so it never covers the taskbar, whichever edge the taskbar is on.
-- **Follows Windows:** dark/light mode, accent color, and the "Animation effects" setting.
+macOS-style app groups for the taskbar: pin a group, click it, and a popup with all of its apps slides up above the
+taskbar. App for Windows 11.
 
 ## Requirements
 
@@ -20,6 +13,44 @@ macOS-style app groups ("stacks") for the Windows 11 taskbar. Pin a group, click
 2. Run it. It copies itself to `%LOCALAPPDATA%\Programs\GroupLauncher` (no admin rights needed), adds a **GroupLauncher** entry to the Start menu, and opens the manager.
 
 The exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. The full source is in this repository if you'd rather build it yourself (see below).
+
+## Features
+
+### Popup
+
+- **Opens above the taskbar** with all of the group's apps; click one to start it.
+- **Closes on its own:** click outside, press Esc or click the group again.
+- **Keyboard:** arrow keys and Enter.
+- **Right-click menu:** remove an app, add apps, open the manager or open the group folder.
+
+### Manager
+
+- **Create, rename and delete groups.**
+- **Add apps** from a searchable list of everything installed, Microsoft Store apps included, or any file with
+  "Browse for a file...".
+- **Remove apps** and choose the group's icon.
+
+### Icons
+
+- **Grid icon** made from the group's own app icons.
+- **Windows icon:** search the Segoe Fluent Icons by name and put one on one of 10 tile colours.
+- **Icon from a file:** any `.ico`, `.dll` or `.exe` icon.
+- **Changes show on the taskbar** too.
+
+### Pinning
+
+- **Pin to taskbar** with Windows' own confirmation where the system allows it, otherwise a one-step drag.
+- **Start menu:** GroupLauncher and every group get a Start menu entry.
+
+### Fits into Windows
+
+- **Follows Windows:** dark or light mode, accent colour and the "Animation effects" setting.
+- **Correct placement on every monitor:** DPI aware per monitor, and the popup stays inside the screen's work area
+  wherever the taskbar is.
+- **Lightweight:** one ~190 KB exe written in C against the Win32 API. No runtime, no installer, no background
+  process: the popup starts when you click a group and closes once you have picked an app.
+- **Groups are plain folders** of shortcuts under `%USERPROFILE%\Groups`, easy to back up or move.
+- **Installs itself:** the first start copies it to your user folder (no admin rights needed).
 
 ## Usage
 
