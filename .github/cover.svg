@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg-group-launcher" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c78ea"/><stop offset="1" stop-color="#2752c1"/></linearGradient>
+    <linearGradient id="rim-group-launcher" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="115" fill="url(#bg-group-launcher)"/>
+  <rect x="3" y="3" width="506" height="506" rx="112" fill="none" stroke="url(#rim-group-launcher)" stroke-width="6"/>
+  <g transform="translate(102.4 102.4) scale(12.8)" fill="none" stroke="#fff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="5" y="3" width="14" height="13" rx="3"/>
+    <g fill="#fff" stroke="none"><rect x="8" y="5.5" width="3" height="3" rx=".8"/><rect x="13" y="5.5" width="3" height="3" rx=".8"/><rect x="8" y="10.5" width="3" height="3" rx=".8"/><rect x="13" y="10.5" width="3" height="3" rx=".8"/></g>
+    <path d="M3 20.5h18"/>
+  </g>
+</svg>
