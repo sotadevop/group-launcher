@@ -1,0 +1,52 @@
+# Publishes a GitHub release with the exe. Two ways to start it:
+# - "Run workflow" in the Actions tab: tags the current commit as v<version> and releases it
+# - pushing a tag like v1.0.0 (it must match the version in res/app.manifest)
+# The version lives in res/app.manifest (version="1.0.0.0"), the one place Windows reads it from.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write # needed to create the tag and the release; nothing else
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Work out the tag
+        run: |
+          version=$(grep -o 'name="GroupLauncher" version="[0-9.]*"' res/app.manifest | grep -o '[0-9][0-9.]*' | sed 's/\.0$//')
+          if [ -z "$version" ]; then echo "::error title=No version::version not found in res/app.manifest"; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error title=Version mismatch::tag $GITHUB_REF_NAME but res/app.manifest says $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+
+      - name: Install MinGW-w64
+        run: sudo apt-get update -q && sudo apt-get install -yq gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+
+      - name: Build
+        run: ./build.sh
+
+      # Same layout on every release: GroupLauncher.exe with its checksum next to it, titled
+      # "GroupLauncher <version>". --target creates the tag on this commit if it doesn't exist yet.
+      # Fails if the release already exists, so a version can't be published twice by accident.
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/GroupLauncher.exe GroupLauncher.exe
+          sha256sum GroupLauncher.exe > SHA256SUMS.txt
+          gh release create "$TAG" GroupLauncher.exe SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "GroupLauncher $VERSION" \
+            --notes-file .github/release-notes.md
