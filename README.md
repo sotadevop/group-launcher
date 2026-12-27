@@ -82,7 +82,7 @@ Each group folder also holds two hidden files: `groupid.txt` (the group's ID for
 
 ## Known limitations
 
-- **Don't click "Pin to taskbar" for a group that is already pinned.** That rebuilds the icon file the pinned button still uses, and the button turns blank until it is pinned again. To change the icon of a pinned group: unpin it, change the icon, pin it again.
+- After you change the icon of a pinned group, the taskbar may show the old picture until Explorer restarts (or you sign out and in).
 - Icon search uses Microsoft's English icon names.
 - The dark context menus use an undocumented Windows setting (also used by apps such as Notepad++). If a Windows update changes it, the menus simply turn light.
 
@@ -94,7 +94,7 @@ You need MinGW-w64 (on Linux/WSL: `gcc-mingw-w64-x86-64`, or MSYS2 on Windows). 
 ./build.sh
 ```
 
-The output is `build/GroupLauncher.exe`. GitHub builds it on every push (Actions tab, artifact `grouplauncher`); releases are made with the Release workflow, which takes the version from `res/app.manifest`. Everything is in `src/grouplauncher.c`; the icon and manifest (per-monitor DPI awareness, common controls v6) are in `res/`.
+The output is `build/GroupLauncher.exe`. GitHub builds it on every push (Actions tab, artifact `grouplauncher`); releases are made with the Release workflow, which takes the version from `res/app.manifest` and can also publish a beta. Everything is in `src/grouplauncher.c`; the icon and manifest (per-monitor DPI awareness, common controls v6) are in `res/`.
 
 ## License
 

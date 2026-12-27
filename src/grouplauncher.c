@@ -1358,8 +1358,11 @@ static BOOL install_self(const Paths *p)
     return TRUE;
 }
 
-/* Windows caches icons by file path, so every new group icon gets a fresh file name
-   (the shortcut is then pointed at it); older icon files of the group are removed. */
+/* Windows caches icons by file path, so every changed group icon gets a fresh file name and the
+   shortcuts are pointed at it. The previous file has to stay for a while: a pinned taskbar button
+   keeps using it until Explorer restarts, and turns blank if the file is gone. */
+
+/* Only for groups that are being deleted; clean_group_icons() is the safe one. */
 static void delete_group_icons(const WCHAR *iconDir, const WCHAR *aumid)
 {
     WCHAR pattern[MAX_PATH], file[MAX_PATH], mask[160];
@@ -1378,9 +1381,90 @@ static void delete_group_icons(const WCHAR *iconDir, const WCHAR *aumid)
 static void new_icon_path(const WCHAR *iconDir, const WCHAR *aumid, WCHAR *out)
 {
     WCHAR name[192];
-    delete_group_icons(iconDir, aumid);
     StringCchPrintfW(name, 192, L"%s-%llX.ico", aumid, (unsigned long long)GetTickCount64());
     PathCombineW(out, iconDir, name);
+}
+
+/* Finds the group's most recently written icon, ignoring the file "skip" and, if "before" is set,
+   everything written at or after that time. */
+static BOOL newest_group_icon(const WCHAR *iconDir, const WCHAR *aumid, const WCHAR *skip, const FILETIME *before,
+                              WCHAR *out, FILETIME *written)
+{
+    WCHAR pattern[MAX_PATH], mask[160];
+    WIN32_FIND_DATAW fd;
+    BOOL found = FALSE;
+    StringCchPrintfW(mask, 160, L"%s*.ico", aumid);
+    PathCombineW(pattern, iconDir, mask);
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return FALSE;
+    do {
+        if (skip && !lstrcmpiW(fd.cFileName, PathFindFileNameW(skip))) continue;
+        if (before && CompareFileTime(&fd.ftLastWriteTime, before) >= 0) continue;
+        if (found && CompareFileTime(&fd.ftLastWriteTime, written) <= 0) continue;
+        *written = fd.ftLastWriteTime;
+        PathCombineW(out, iconDir, fd.cFileName);
+        found = TRUE;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return found;
+}
+
+static BYTE *read_whole_file(const WCHAR *path, DWORD *size)
+{
+    BYTE *data = NULL;
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return NULL;
+    *size = GetFileSize(h, NULL);
+    if (*size != INVALID_FILE_SIZE && *size && (data = (BYTE *)malloc(*size)) != NULL) {
+        DWORD rd = 0;
+        if (!ReadFile(h, data, *size, &rd, NULL) || rd != *size) {
+            free(data);
+            data = NULL;
+        }
+    }
+    CloseHandle(h);
+    return data;
+}
+
+/* If the icon just written looks the same as the previous one, drops it and keeps the previous file,
+   so that e.g. pinning a group again changes nothing for the taskbar. */
+static void reuse_unchanged_icon(const WCHAR *iconDir, const WCHAR *aumid, WCHAR *icon)
+{
+    WCHAR prev[MAX_PATH];
+    FILETIME t;
+    DWORD na = 0, nb = 0;
+    if (!newest_group_icon(iconDir, aumid, icon, NULL, prev, &t)) return;
+    BYTE *a = read_whole_file(icon, &na), *b = read_whole_file(prev, &nb);
+    if (a && b && na == nb && !memcmp(a, b, na)) {
+        DeleteFileW(icon);
+        StringCchCopyW(icon, MAX_PATH, prev);
+    }
+    free(a);
+    free(b);
+}
+
+static BOOL explorer_start_time(FILETIME *start)
+{
+    DWORD pid = 0;
+    FILETIME ex, kn, us;
+    GetWindowThreadProcessId(GetShellWindow(), &pid);
+    HANDLE pr = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : NULL;
+    if (!pr) return FALSE;
+    BOOL ok = GetProcessTimes(pr, start, &ex, &kn, &us);
+    CloseHandle(pr);
+    return ok;
+}
+
+/* Removes icons that were already replaced when Explorer started: it has only seen the newest icon
+   from before its start and the ones written since. Call it only after the pinned shortcut on disk
+   was updated, otherwise that may still point at an old file. */
+static void clean_group_icons(const WCHAR *iconDir, const WCHAR *aumid)
+{
+    WCHAR file[MAX_PATH];
+    FILETIME start, keep, t;
+    if (!explorer_start_time(&start) || !newest_group_icon(iconDir, aumid, NULL, &start, file, &keep)) return;
+    while (newest_group_icon(iconDir, aumid, NULL, &keep, file, &t))
+        if (!DeleteFileW(file)) break;
 }
 
 /* Mode 1: an icon the user picked, stored as "path,index" in a hidden file in the group folder,
@@ -1408,7 +1492,9 @@ static BOOL read_icon_choice(const WCHAR *group, WCHAR *icon, int *idx)
         make_aumid(group, aumid, 128);
         new_icon_path(p.iconDir, aumid, icon);
         *idx = 0;
-        return write_glyph_icon(icon, (WCHAR)wcstoul(buf + 6, NULL, 16), parse_glyph_color(buf));
+        if (!write_glyph_icon(icon, (WCHAR)wcstoul(buf + 6, NULL, 16), parse_glyph_color(buf))) return FALSE;
+        reuse_unchanged_icon(p.iconDir, aumid, icon);
+        return TRUE;
     }
     WCHAR *comma = wcsrchr(buf, L',');
     if (!comma) return FALSE;
@@ -1502,7 +1588,7 @@ static void update_group_shortcut(const WCHAR *group, WCHAR *lnkOut)
     if (!read_icon_choice(group, icon, &iconIdx)) {
         /* Mode 2 (default): a grid made from the group's app icons. */
         new_icon_path(p.iconDir, aumid, icon);
-        write_group_icon(group, icon);
+        if (write_group_icon(group, icon)) reuse_unchanged_icon(p.iconDir, aumid, icon);
     }
     StringCchPrintfW(args, MAX_PATH + 4, L"\"%s\"", group);
     StringCchPrintfW(lnkName, MAX_PATH, L"%s.lnk", name);
@@ -1510,6 +1596,7 @@ static void update_group_shortcut(const WCHAR *group, WCHAR *lnkOut)
     PathCombineW(lnk, p.smGroups, lnkName);
     make_lnk(lnk, p.instExe, args, icon, iconIdx, aumid, desc);
     g_pinnedUpdated = update_pinned_copies(aumid, args, icon, iconIdx);
+    if (g_pinnedUpdated) clean_group_icons(p.iconDir, aumid);
     SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, icon, NULL);
     SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, lnk, NULL);
     if (lnkOut) StringCchCopyW(lnkOut, MAX_PATH, lnk);
@@ -2213,7 +2300,7 @@ static void on_new_group(void)
 
 static void on_rename(void)
 {
-    WCHAR oldGroup[MAX_PATH], oldName[MAX_PATH], name[128], group[MAX_PATH], lnk[MAX_PATH], ico[MAX_PATH];
+    WCHAR oldGroup[MAX_PATH], oldName[MAX_PATH], name[128], group[MAX_PATH], lnk[MAX_PATH];
     if (!current_group(oldGroup)) return;
     {
         /* Make sure the group's ID is stored in its folder before the path changes,
@@ -2232,15 +2319,8 @@ static void on_rename(void)
         ui_msg(g_mg.wnd, L"The group could not be renamed. Is one of its files open?", APP_NAME, MB_ICONWARNING);
         return;
     }
-    {
-        WCHAR g2[MAX_PATH], aumid[128];
-        PathCombineW(g2, g_mg.p.groupsRoot, oldName);
-        make_aumid(g2, aumid, 128);
-        group_files(oldName, lnk, NULL);
-        DeleteFileW(lnk);
-        delete_group_icons(g_mg.p.iconDir, aumid);
-        (void)ico;
-    }
+    group_files(oldName, lnk, NULL);
+    DeleteFileW(lnk);
     update_group_shortcut(group, NULL);
     load_group_list(name);
     (void)0; /* the pinned copy was updated to the new folder by update_group_shortcut() */
@@ -2248,7 +2328,7 @@ static void on_rename(void)
 
 static void on_delete(void)
 {
-    WCHAR group[MAX_PATH + 2], name[MAX_PATH], msg[768], lnk[MAX_PATH], ico[MAX_PATH];
+    WCHAR group[MAX_PATH + 2], name[MAX_PATH], msg[768], lnk[MAX_PATH], aumid[128];
     if (!current_group(group)) return;
     StringCchCopyW(name, MAX_PATH, PathFindFileNameW(group));
     StringCchPrintfW(msg, 768,
@@ -2256,17 +2336,12 @@ static void on_delete(void)
                      L"If the group is pinned to your taskbar, right-click it there and choose Unpin.",
                      name);
     if (ui_msg(g_mg.wnd, msg, L"Delete group", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
+    make_aumid(group, aumid, 128); /* read the ID while its file still exists */
     group[lstrlenW(group) + 1] = 0; /* SHFileOperation needs a double-null-terminated list */
     recycle(group);
-    {
-        WCHAR g2[MAX_PATH], aumid[128];
-        PathCombineW(g2, g_mg.p.groupsRoot, name);
-        make_aumid(g2, aumid, 128);
-        group_files(name, lnk, NULL);
-        DeleteFileW(lnk);
-        delete_group_icons(g_mg.p.iconDir, aumid);
-        (void)ico;
-    }
+    group_files(name, lnk, NULL);
+    DeleteFileW(lnk);
+    delete_group_icons(g_mg.p.iconDir, aumid);
     load_group_list(NULL);
 }
 
