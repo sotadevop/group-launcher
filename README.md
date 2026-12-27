@@ -82,7 +82,7 @@ Each group folder also holds two hidden files: `groupid.txt` (the group's ID for
 
 ## Known limitations
 
-- **Don't click "Pin to taskbar" for a group that is already pinned.** That rebuilds the icon file the pinned button still uses, and the button turns blank until it is pinned again. To change the icon of a pinned group: unpin it, change the icon, pin it again.
+- After you change the icon of a pinned group, the taskbar may show the old picture until Explorer restarts (or you sign out and in).
 - Icon search uses Microsoft's English icon names.
 - The dark context menus use an undocumented Windows setting (also used by apps such as Notepad++). If a Windows update changes it, the menus simply turn light.
 
